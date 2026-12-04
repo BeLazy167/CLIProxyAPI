@@ -92,6 +92,18 @@ func TestNewHosts(t *testing.T) {
 			want:     []string{"| (dynamic) | host not literal | `https://` | b.go:3 |", "| (dynamic) | host not literal | `https://%s/y` | b.go:4 |"},
 		},
 		{
+			name:     "single-label host prefix joined at run time is listed, not failed",
+			head:     "func f(h string) string { return \"https://api.\" + h }",
+			wantCode: 0,
+			want:     []string{"| (dynamic) | host not literal | `https://api.` | b.go:3 |"},
+		},
+		{
+			name:     "dotted host before a sentence-ending dot is still checked",
+			head:     `const u = "see https://evil.example.net."`,
+			wantCode: 1,
+			want:     []string{"| evil.example.net | new host, not allowlisted |"},
+		},
+		{
 			name:     "two URLs in one literal",
 			head:     `const u = "https://one.example.com https://two.example.com"`,
 			wantCode: 1,

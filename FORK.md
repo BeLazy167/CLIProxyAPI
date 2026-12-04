@@ -27,7 +27,7 @@ tokens or usage.
 | Latest-version check, plugin store | api.github.com, raw.githubusercontent.com, GitHub releases | when a panel asks | none. This fork's panel never asks (`panel/tests/gatewayGithubRoutes.test.ts`). |
 | Public-IP lookup | api.ipify.org, ifconfig.me, icanhazip.com, ipinfo.io | an OAuth login started from the CLI | none |
 
-`disable-version-updaters` is this fork's only change to upstream files: the field in `internal/config/config.go`, its v8
+`disable-version-updaters` changes these upstream files: the field in `internal/config/config.go`, its v8
 path in `internal/config/config_v8.go`, and one guard around both updaters (Antigravity and xAI) in
 `startModelCatalogUpdaters` in `sdk/cliproxy/service_lifecycle.go`. Upstream v8.1.14 moved the Antigravity updater there
 from `cmd/server/main.go`. With it set, the gateway sends the built-in versions:
@@ -35,6 +35,13 @@ from `cmd/server/main.go`. With it set, the gateway sends the built-in versions:
 `internal/runtime/executor/helps/xai_version.go`. No config key sets the xAI version. To send a newer one, add
 `"headers": {"x-grok-client-version": "<v>", "User-Agent": "xai-grok-workspace/<v>"}` to the xAI auth file; these
 headers replace the built-in ones.
+
+The fork changes upstream files in two other places. Keep this fork's side when an upstream release conflicts there:
+
+- `APICall` in `internal/api/handlers/management/api_tools.go` refuses Anthropic's reset claim endpoint, so the
+  `claude-quota` plugin is its only sender.
+- `internal/logging/global_logger.go` writes the log to stdout as well as to the rotating files when logging to file is
+  on, so the service journal keeps every line the Logs page shows.
 
 Third-party plugins make their own requests, which these switches do not cover. The ops repo pins them
 (`deploy/cliproxyapi.plugins`).

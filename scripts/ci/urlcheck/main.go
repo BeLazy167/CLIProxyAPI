@@ -5,7 +5,7 @@
 //
 // Only string literals in non-test .go files count; comments do not. Directories that `go ./...` skips (testdata, names
 // starting with "." or "_", nested modules) are skipped too. A literal whose host is built at run time ("https://" + h,
-// "https://%s/x") is listed as dynamic and never fails the check. The allowlist holds one host per line; "#" starts a
+// "https://%s/x", or a single label before a dot such as "https://api." + h) is listed as dynamic and never fails the check. The allowlist holds one host per line; "#" starts a
 // comment. The Markdown report goes to stdout. Exit status: 0 pass, 1 new host not allowlisted, 2 bad input.
 package main
 
@@ -189,7 +189,8 @@ func literals(name string, src []byte) []literal {
 		}
 		for _, u := range urlPattern.FindAllString(lit, -1) {
 			host := dynamicHost
-			if m := hostPattern.FindStringSubmatch(u); m != nil {
+			// A single label before a dot ("https://api." + host) is the start of a host joined at run time.
+			if m := hostPattern.FindStringSubmatch(u); m != nil && !(strings.HasSuffix(m[1], ".") && !strings.Contains(strings.TrimRight(m[1], "."), ".")) {
 				host = strings.ToLower(strings.TrimRight(m[1], "."))
 			}
 			p := fset.Position(pos)
