@@ -232,3 +232,32 @@ func TestVetBaselineScript(t *testing.T) {
 		})
 	}
 }
+
+// TestVetBaselineIgnoresModuleDownloads runs the script with a go wrapper that, in the head module only, prints the
+// "go: downloading" line that a cold module cache produces (Fork CI starts each PR job with an empty cache).
+func TestVetBaselineIgnoresModuleDownloads(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs go vet in temporary modules")
+	}
+	realGo, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	wrapper := "#!/bin/sh\nif [ -e download-marker ]; then echo 'go: downloading example.com/dep v1.0.0' >&2; fi\nexec '" +
+		realGo + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(wrapper), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	base := module(t, map[string]string{"x/a.go": badPrintf})
+	head := module(t, map[string]string{"x/a.go": badPrintf, "download-marker": ""})
+	code, out, errOut := runScript(t, head, "vet-baseline.sh", base)
+	if !strings.Contains(errOut, "go: downloading example.com/dep") {
+		t.Fatalf("the go wrapper did not run; stderr:\n%s", errOut)
+	}
+	if code != 0 || !strings.Contains(out, "No new go vet findings.") {
+		t.Fatalf("exit %d, want 0 with no new findings\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	}
+}

@@ -1,3 +1,27 @@
 # Hosts that new Go code may name in https:// or wss:// literals, beyond the hosts the base tree already names.
 # Read by scripts/ci/urlcheck in the Fork CI workflow. One host per line, lower case; "#" starts a comment.
 # Add a host only after reading the code that calls it, with the date and the reason in a comment above it.
+# A file path after the host allows it in that file only.
+
+# 2026-12-03, upstream v8.1.14 (fork PR 14). Antigravity AICode API, called by the Antigravity executor and the
+# Antigravity model and auth code (internal/runtime/executor/helps/antigravity_aicode_helpers.go,
+# sdk/cliproxy/antigravity_models.go, internal/auth/antigravity/auth.go). Preprod only when the preprod flag is set.
+# businessaicode is defined in internal/auth/antigravity/constants.go and not called yet. Requests to an AI provider.
+aicode.googleapis.com
+preprod-aicode.sandbox.googleapis.com
+businessaicode.googleapis.com
+# 2026-12-03, upstream v8.1.14 (fork PR 14). GitHub Copilot API default endpoint (internal/auth/copilot/client.go).
+# Token.API returns only hosts that TrustedAPI accepts: api.githubcopilot.com and its individual, business and
+# enterprise variants. Requests to an AI provider, only with a Copilot credential.
+api.individual.githubcopilot.com
+# 2026-12-03, upstream v8.1.14 (fork PR 14). The prefix "https://api." in Token.API (internal/auth/copilot/client.go),
+# joined with the proxy-ep host from a Copilot token. TrustedAPI rejects every result except api.githubcopilot.com and
+# its individual, business and enterprise variants. Allowed in that file only.
+api. internal/auth/copilot/client.go
+# 2026-12-03, upstream v8.1.14 (fork PR 14). Billing help links that upstream matches as text inside Antigravity and
+# Gemini quota error messages (internal/runtime/executor/helps/antigravity_rpc_error.go,
+# sdk/cliproxy/auth/conductor_home.go). The gateway never requests them.
+one.google.com
+aistudio.google.com
+ai.google.dev
+ai.studio

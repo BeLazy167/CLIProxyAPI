@@ -5,8 +5,13 @@
 //
 // Only string literals in non-test .go files count; comments do not. Directories that `go ./...` skips (testdata, names
 // starting with "." or "_", nested modules) are skipped too. A literal whose host is built at run time ("https://" + h,
-// "https://%s/x") is listed as dynamic and never fails the check. The allowlist holds one host per line; "#" starts a
-// comment. The Markdown report goes to stdout. Exit status: 0 pass, 1 new host not allowlisted, 2 bad input.
+// "https://%s/x", "https://a.%s.example.com") is listed as dynamic and never fails the check. A single label before a
+// dot ("https://api." + h) is reported with its dot, as host "api.", and fails until that host is allowlisted. A host
+// that ends in a dot is never taken from the base tree, so every file that uses it needs its own entry.
+//
+// The allowlist holds one host per line, optionally followed by one file path relative to the repo root; an entry with
+// a path allows the host in that file only. "#" starts a comment. The Markdown report goes to stdout. Exit status:
+// 0 pass, 1 new host not allowlisted, 2 bad input.
 package main
 
 import (
@@ -34,6 +39,7 @@ const dynamicHost = "(dynamic)"
 type literal struct {
 	URL  string
 	Host string
+	File string
 	Pos  string
 }
 
@@ -74,6 +80,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	baseURLs, baseHosts := map[string]bool{}, map[string]bool{}
 	for _, l := range base {
+		if strings.HasSuffix(l.Host, ".") {
+			continue // a prefix host needs an allowlist entry for each file, whatever the base uses
+		}
 		baseURLs[l.URL] = true
 		baseHosts[l.Host] = true
 	}
@@ -91,7 +100,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			status = "host not literal"
 		case baseHosts[l.Host]:
 			status = "host already used"
-		case allowed[l.Host]:
+		case allowed[l.Host][""] || allowed[l.Host][l.File]:
 			status = "allowlisted"
 		default:
 			status = "new host, not allowlisted"
@@ -114,19 +123,30 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func readAllowlist(path string) (map[string]bool, error) {
+// readAllowlist maps each allowed host to the files it is allowed in. A line is a host, optionally followed by one
+// file path relative to the repo root; the empty path stands for every file.
+func readAllowlist(path string) (map[string]map[string]bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	allowed := map[string]bool{}
+	allowed := map[string]map[string]bool{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line, _, _ := strings.Cut(sc.Text(), "#")
-		if host := strings.ToLower(strings.TrimSpace(line)); host != "" {
-			allowed[host] = true
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
 		}
+		host, file := strings.ToLower(fields[0]), ""
+		if len(fields) > 1 {
+			file = fields[1]
+		}
+		if allowed[host] == nil {
+			allowed[host] = map[string]bool{}
+		}
+		allowed[host][file] = true
 	}
 	return allowed, sc.Err()
 }
@@ -189,11 +209,24 @@ func literals(name string, src []byte) []literal {
 		}
 		for _, u := range urlPattern.FindAllString(lit, -1) {
 			host := dynamicHost
-			if m := hostPattern.FindStringSubmatch(u); m != nil {
-				host = strings.ToLower(strings.TrimRight(m[1], "."))
+			// A format verb right after the matched part ("https://aiplatform.%s.example.com") means the host is built at
+			// run time.
+			if m := hostPattern.FindStringSubmatch(u); m != nil && !strings.HasPrefix(u[len(m[0]):], "%") {
+				host = literalHost(m[1])
 			}
-			p := fset.Position(pos)
-			found = append(found, literal{URL: u, Host: host, Pos: fmt.Sprintf("%s:%d", p.Filename, p.Line)})
+			line := fset.PositionFor(pos, false).Line // the opened file's own lines; //line comments do not apply
+			found = append(found, literal{URL: u, Host: host, File: name, Pos: fmt.Sprintf("%s:%d", name, line)})
 		}
 	}
+}
+
+// literalHost lower-cases a host and drops a trailing dot after a dotted name ("example.com." at the end of a
+// sentence). A single label keeps its dot: "https://api." + h is the start of a host joined at run time, so it is
+// reported as "api." and needs its own reviewed allowlist entry.
+func literalHost(raw string) string {
+	host := strings.ToLower(raw)
+	if label, dotted := strings.CutSuffix(host, "."); dotted && strings.Contains(label, ".") {
+		return strings.TrimRight(label, ".")
+	}
+	return host
 }
