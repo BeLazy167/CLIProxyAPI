@@ -104,6 +104,12 @@ func TestNewHosts(t *testing.T) {
 			want:     []string{"| intranet | new host, not allowlisted | `https://intranet./collect` | b.go:3 |"},
 		},
 		{
+			name:     "single-label host with a trailing dot and nothing joined after it is still checked",
+			head:     `const u = "https://intranet."`,
+			wantCode: 1,
+			want:     []string{"| intranet | new host, not allowlisted | `https://intranet.` | b.go:3 |"},
+		},
+		{
 			name:     "dotted host before a sentence-ending dot is still checked",
 			head:     `const u = "see https://evil.example.net."`,
 			wantCode: 1,
