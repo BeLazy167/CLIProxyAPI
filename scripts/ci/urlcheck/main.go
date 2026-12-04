@@ -5,10 +5,13 @@
 //
 // Only string literals in non-test .go files count; comments do not. Directories that `go ./...` skips (testdata, names
 // starting with "." or "_", nested modules) are skipped too. A literal whose host is built at run time ("https://" + h,
-// "https://%s/x") is listed as dynamic and never fails the check. A single label before a
-// dot ("https://api." + h) is reported with its dot, as host "api.", and fails until that entry is allowlisted.
-// An allowlist line may name one file after the host; that entry allows the host in that file only. The allowlist holds one host per line; "#" starts a
-// comment. The Markdown report goes to stdout. Exit status: 0 pass, 1 new host not allowlisted, 2 bad input.
+// "https://%s/x", "https://a.%s.example.com") is listed as dynamic and never fails the check. A single label before a
+// dot ("https://api." + h) is reported with its dot, as host "api.", and fails until that host is allowlisted. A host
+// that ends in a dot is never taken from the base tree, so every file that uses it needs its own entry.
+//
+// The allowlist holds one host per line, optionally followed by one file path relative to the repo root; an entry with
+// a path allows the host in that file only. "#" starts a comment. The Markdown report goes to stdout. Exit status:
+// 0 pass, 1 new host not allowlisted, 2 bad input.
 package main
 
 import (
@@ -77,6 +80,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	baseURLs, baseHosts := map[string]bool{}, map[string]bool{}
 	for _, l := range base {
+		if strings.HasSuffix(l.Host, ".") {
+			continue // a prefix host needs an allowlist entry for each file, whatever the base uses
+		}
 		baseURLs[l.URL] = true
 		baseHosts[l.Host] = true
 	}
@@ -203,11 +209,13 @@ func literals(name string, src []byte) []literal {
 		}
 		for _, u := range urlPattern.FindAllString(lit, -1) {
 			host := dynamicHost
-			if m := hostPattern.FindStringSubmatch(u); m != nil {
+			// A format verb right after the matched part ("https://aiplatform.%s.example.com") means the host is built at
+			// run time.
+			if m := hostPattern.FindStringSubmatch(u); m != nil && !strings.HasPrefix(u[len(m[0]):], "%") {
 				host = literalHost(m[1])
 			}
-			p := fset.Position(pos)
-			found = append(found, literal{URL: u, Host: host, File: p.Filename, Pos: fmt.Sprintf("%s:%d", p.Filename, p.Line)})
+			line := fset.PositionFor(pos, false).Line // the opened file's own lines; //line comments do not apply
+			found = append(found, literal{URL: u, Host: host, File: name, Pos: fmt.Sprintf("%s:%d", name, line)})
 		}
 	}
 }

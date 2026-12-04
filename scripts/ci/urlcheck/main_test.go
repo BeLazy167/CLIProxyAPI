@@ -136,6 +136,12 @@ func TestNewHosts(t *testing.T) {
 			want:     []string{"| evil.example.net | new host, not allowlisted |"},
 		},
 		{
+			name:     "host with a format verb inside is listed, not failed",
+			head:     `const g = "https://aiplatform.%s.rep.googleapis.com/v1"`,
+			wantCode: 0,
+			want:     []string{"| (dynamic) | host not literal | `https://aiplatform.%s.rep.googleapis.com/v1` | b.go:3 |"},
+		},
+		{
 			name:     "two URLs in one literal",
 			head:     `const u = "https://one.example.com https://two.example.com"`,
 			wantCode: 1,
@@ -153,6 +159,60 @@ func TestNewHosts(t *testing.T) {
 				if !strings.Contains(out, w) {
 					t.Fatalf("output lacks %q:\n%s", w, out)
 				}
+			}
+		})
+	}
+}
+
+// TestPrefixHosts covers a host that ends in a dot ("https://api." + h). The base tree never vouches for it, and a
+// file-scoped allowlist entry matches the file the checker opened, whatever //line comments say.
+func TestPrefixHosts(t *testing.T) {
+	prefix := goFile("func f(h string) string { return \"https://api.\" + h }")
+	cases := []struct {
+		name     string
+		b        string
+		allow    string
+		wantCode int
+		want     string
+	}{
+		{
+			name:     "complete URL on a prefix host the base uses",
+			b:        goFile(`const u = "https://api./health"`),
+			allow:    "api. a.go\n",
+			wantCode: 1,
+			want:     "| api. | new host, not allowlisted | `https://api./health` | b.go:3 |",
+		},
+		{
+			name:     "same prefix literal in a file the entry does not name",
+			b:        prefix,
+			allow:    "api. a.go\n",
+			wantCode: 1,
+			want:     "| api. | new host, not allowlisted | `https://api.` | b.go:3 |",
+		},
+		{
+			name:     "line directive does not change the file matched",
+			b:        goFile("//line other.go:1\nfunc g(h string) string { return \"https://api.\" + h }"),
+			allow:    "api. a.go\napi. other.go\n",
+			wantCode: 1,
+			want:     "| api. | new host, not allowlisted | `https://api.` | b.go:4 |",
+		},
+		{
+			name:     "entry for the file itself passes",
+			b:        prefix,
+			allow:    "api. a.go\napi. b.go\n",
+			wantCode: 0,
+			want:     "| api. | allowlisted | `https://api.` | b.go:3 |",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			base := tree{"a.go": prefix}
+			code, out := check(t, base, tree{"a.go": prefix, "b.go": tc.b}, tc.allow)
+			if code != tc.wantCode {
+				t.Fatalf("got code %d, want %d\n%s", code, tc.wantCode, out)
+			}
+			if !strings.Contains(out, tc.want) {
+				t.Fatalf("output lacks %q:\n%s", tc.want, out)
 			}
 		})
 	}
