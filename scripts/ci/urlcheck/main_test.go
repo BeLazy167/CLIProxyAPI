@@ -98,11 +98,18 @@ func TestNewHosts(t *testing.T) {
 			want:     []string{"| api. | new host, not allowlisted | `https://api.` | b.go:3 |"},
 		},
 		{
-			name:     "single-label host prefix in the allowlist passes",
+			name:     "host allowlisted for its own file passes",
 			head:     "func f(h string) string { return \"https://api.\" + h }",
-			allow:    "api.\n",
+			allow:    "api.  b.go  # reviewed call site\n",
 			wantCode: 0,
 			want:     []string{"| api. | allowlisted | `https://api.` | b.go:3 |"},
+		},
+		{
+			name:     "host allowlisted for another file fails",
+			head:     "func f(h string) string { return \"https://api.\" + h }",
+			allow:    "api. other/c.go\n",
+			wantCode: 1,
+			want:     []string{"| api. | new host, not allowlisted | `https://api.` | b.go:3 |"},
 		},
 		{
 			name:     "single-label host with a trailing dot and a joined path is checked",
