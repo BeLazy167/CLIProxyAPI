@@ -189,8 +189,8 @@ func literals(name string, src []byte) []literal {
 		}
 		for _, u := range urlPattern.FindAllString(lit, -1) {
 			host := dynamicHost
-			// A single label before a dot ("https://api." + host) is the start of a host joined at run time.
-			if m := hostPattern.FindStringSubmatch(u); m != nil && !(strings.HasSuffix(m[1], ".") && !strings.Contains(strings.TrimRight(m[1], "."), ".")) {
+			// A literal that ends in a single label and a dot ("https://api." + host) starts a host joined at run time.
+			if m := hostPattern.FindStringSubmatch(u); m != nil && !(len(m[0]) == len(u) && strings.HasSuffix(m[1], ".") && !strings.Contains(strings.TrimRight(m[1], "."), ".")) {
 				host = strings.ToLower(strings.TrimRight(m[1], "."))
 			}
 			p := fset.Position(pos)

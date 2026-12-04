@@ -98,6 +98,12 @@ func TestNewHosts(t *testing.T) {
 			want:     []string{"| (dynamic) | host not literal | `https://api.` | b.go:3 |"},
 		},
 		{
+			name:     "single-label host with a trailing dot and a path is still checked",
+			head:     `const u = "https://intranet./collect"`,
+			wantCode: 1,
+			want:     []string{"| intranet | new host, not allowlisted | `https://intranet./collect` | b.go:3 |"},
+		},
+		{
 			name:     "dotted host before a sentence-ending dot is still checked",
 			head:     `const u = "see https://evil.example.net."`,
 			wantCode: 1,
