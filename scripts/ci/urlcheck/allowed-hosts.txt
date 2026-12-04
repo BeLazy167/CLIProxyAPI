@@ -13,6 +13,10 @@ businessaicode.googleapis.com
 # Token.API returns only hosts that TrustedAPI accepts: api.githubcopilot.com and its individual, business and
 # enterprise variants. Requests to an AI provider, only with a Copilot credential.
 api.individual.githubcopilot.com
+# 2026-12-03, upstream v8.1.14 (fork PR 14). The prefix "https://api." in Token.API (internal/auth/copilot/client.go),
+# joined with the proxy-ep host from a Copilot token. TrustedAPI rejects every result except api.githubcopilot.com and
+# its individual, business and enterprise variants.
+api.
 # 2026-12-03, upstream v8.1.14 (fork PR 14). Billing help links that upstream matches as text inside Antigravity and
 # Gemini quota error messages (internal/runtime/executor/helps/antigravity_rpc_error.go,
 # sdk/cliproxy/auth/conductor_home.go). The gateway never requests them.

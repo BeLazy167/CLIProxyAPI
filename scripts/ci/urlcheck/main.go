@@ -5,8 +5,8 @@
 //
 // Only string literals in non-test .go files count; comments do not. Directories that `go ./...` skips (testdata, names
 // starting with "." or "_", nested modules) are skipped too. A literal whose host is built at run time ("https://" + h,
-// "https://%s/x", or a string ending in a single label and a dot joined with +, such as "https://api." + h) is
-// listed as dynamic and never fails the check. The allowlist holds one host per line; "#" starts a
+// "https://%s/x") is listed as dynamic and never fails the check. A single label before a
+// dot ("https://api." + h) is reported with its dot, as host "api.", and fails until that entry is allowlisted. The allowlist holds one host per line; "#" starts a
 // comment. The Markdown report goes to stdout. Exit status: 0 pass, 1 new host not allowlisted, 2 bad input.
 package main
 
@@ -180,28 +180,32 @@ func literals(name string, src []byte) []literal {
 	var s scanner.Scanner
 	s.Init(file, src, nil, 0)
 	var found []literal
-	pos, tok, lit := s.Scan()
-	for tok != token.EOF {
-		nextPos, nextTok, nextLit := s.Scan()
-		if tok == token.STRING {
-			for _, u := range urlPattern.FindAllString(lit, -1) {
-				host := dynamicHost
-				if m := hostPattern.FindStringSubmatch(u); m != nil && !hostJoinedLater(lit, u, m, nextTok) {
-					host = strings.ToLower(strings.TrimRight(m[1], "."))
-				}
-				p := fset.Position(pos)
-				found = append(found, literal{URL: u, Host: host, Pos: fmt.Sprintf("%s:%d", p.Filename, p.Line)})
-			}
+	for {
+		pos, tok, lit := s.Scan()
+		if tok == token.EOF {
+			return found
 		}
-		pos, tok, lit = nextPos, nextTok, nextLit
+		if tok != token.STRING {
+			continue
+		}
+		for _, u := range urlPattern.FindAllString(lit, -1) {
+			host := dynamicHost
+			if m := hostPattern.FindStringSubmatch(u); m != nil {
+				host = literalHost(m[1])
+			}
+			p := fset.Position(pos)
+			found = append(found, literal{URL: u, Host: host, Pos: fmt.Sprintf("%s:%d", p.Filename, p.Line)})
+		}
 	}
-	return found
 }
 
-// hostJoinedLater reports a literal such as "https://api." + host: the URL ends the string with a single label and a
-// dot, and the next token is +, so the rest of the host is joined at run time.
-func hostJoinedLater(lit, u string, m []string, next token.Token) bool {
-	label, dotted := strings.CutSuffix(m[1], ".")
-	return next == token.ADD && dotted && len(m[0]) == len(u) && !strings.Contains(label, ".") &&
-		strings.HasSuffix(lit[:len(lit)-1], u)
+// literalHost lower-cases a host and drops a trailing dot after a dotted name ("example.com." at the end of a
+// sentence). A single label keeps its dot: "https://api." + h is the start of a host joined at run time, so it is
+// reported as "api." and needs its own reviewed allowlist entry.
+func literalHost(raw string) string {
+	host := strings.ToLower(raw)
+	if label, dotted := strings.CutSuffix(host, "."); dotted && strings.Contains(label, ".") {
+		return strings.TrimRight(label, ".")
+	}
+	return host
 }
