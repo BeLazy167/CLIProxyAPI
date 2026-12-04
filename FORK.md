@@ -28,8 +28,9 @@ tokens or usage.
 | Public-IP lookup | api.ipify.org, ifconfig.me, icanhazip.com, ipinfo.io | an OAuth login started from the CLI | none |
 
 `disable-version-updaters` is this fork's only change to upstream files: the field in `internal/config/config.go`, its v8
-path in `internal/config/config_v8.go`, and the guards in `cmd/server/main.go` (Antigravity) and
-`sdk/cliproxy/service_lifecycle.go` (xAI). With it set, the gateway sends the built-in versions:
+path in `internal/config/config_v8.go`, and one guard around both updaters (Antigravity and xAI) in
+`startModelCatalogUpdaters` in `sdk/cliproxy/service_lifecycle.go`. Upstream v8.1.14 moved the Antigravity updater there
+from `cmd/server/main.go`. With it set, the gateway sends the built-in versions:
 `antigravityFallbackVersion` in `internal/misc/antigravity_version.go` and `DefaultXAIFallbackClientVersion` in
 `internal/runtime/executor/helps/xai_version.go`. No config key sets the xAI version. To send a newer one, add
 `"headers": {"x-grok-client-version": "<v>", "User-Agent": "xai-grok-workspace/<v>"}` to the xAI auth file; these
